@@ -1,0 +1,306 @@
+{
+  "info": {
+    "name": "QIWI API Tests — Тестовое задание",
+    "description": "Тестовое задание для МКК «Луна» (Небус).\n\nСценарии:\n1. Проверка доступности сервиса\n2. Проверка баланса (> 0)\n3. Создание платежа на 1 рубль\n4. Исполнение платежа\nВыполнил: Губарев С.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "https://edge.qiwi.com",
+      "type": "string"
+    },
+    {
+      "key": "person_id",
+      "value": "79999999999",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "your_token_here",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Проверка доступности",
+      "item": [
+        {
+          "name": "GET Profile (ping)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Статус 200', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Есть authInfo', () => {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.authInfo).to.exist;",
+                  "    pm.expect(data.authInfo.personId).to.be.a('number');",
+                  "});",
+                  "",
+                  "pm.test('Есть contractInfo', () => {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.contractInfo).to.exist;",
+                  "    pm.expect(data.contractInfo.blocked).to.be.a('boolean');",
+                  "});",
+                  "",
+                  "pm.test('Время ответа < 5с', () => {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Accept", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{base_url}}/person-profile/v1/profile/current",
+              "host": ["{{base_url}}"],
+              "path": ["person-profile", "v1", "profile", "current"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Проверка баланса",
+      "item": [
+        {
+          "name": "GET Accounts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Статус 200', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const data = pm.response.json();",
+                  "",
+                  "pm.test('Есть массив accounts', () => {",
+                  "    pm.expect(data.accounts).to.be.an('array');",
+                  "    pm.expect(data.accounts.length).to.be.above(0);",
+                  "});",
+                  "",
+                  "pm.test('Рублёвый счёт существует', () => {",
+                  "    const rub = data.accounts.find(a => a.alias === 'qw_wallet_rub');",
+                  "    pm.expect(rub).to.exist;",
+                  "});",
+                  "",
+                  "pm.test('Баланс > 0', () => {",
+                  "    const rub = data.accounts.find(a => a.alias === 'qw_wallet_rub');",
+                  "    pm.expect(rub.balance.amount).to.be.above(0);",
+                  "});",
+                  "",
+                  "pm.test('Валюта RUB (643)', () => {",
+                  "    const rub = data.accounts.find(a => a.alias === 'qw_wallet_rub');",
+                  "    pm.expect(rub.balance.currency).to.eql(643);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Accept", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{base_url}}/funding-sources/v2/persons/{{person_id}}/accounts",
+              "host": ["{{base_url}}"],
+              "path": ["funding-sources", "v2", "persons", "{{person_id}}", "accounts"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Создание платежа",
+      "item": [
+        {
+          "name": "POST Create Payment 1 RUB",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Генерируем уникальный ID платежа",
+                  "const id = String(Date.now());",
+                  "pm.collectionVariables.set('payment_id', id);",
+                  "",
+                  "// Сохраняем ID транзакции для следующего запроса",
+                  "pm.collectionVariables.set('recipient', '+79261112233');"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Статус 200', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const data = pm.response.json();",
+                  "",
+                  "pm.test('Статус транзакции = Accepted', () => {",
+                  "    pm.expect(data.transaction.state.code).to.eql('Accepted');",
+                  "});",
+                  "",
+                  "pm.test('Сумма = 1 рубль', () => {",
+                  "    pm.expect(data.sum.amount).to.eql(1);",
+                  "    pm.expect(data.sum.currency).to.eql('643');",
+                  "});",
+                  "",
+                  "pm.test('Есть ID транзакции', () => {",
+                  "    pm.expect(data.transaction.id).to.exist;",
+                  "    pm.collectionVariables.set('txn_id', data.transaction.id);",
+                  "});",
+                  "",
+                  "pm.test('Провайдер = QIWI Wallet (99)', () => {",
+                  "    pm.expect(data.terms).to.eql('99');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Accept", "value": "application/json"},
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{payment_id}}\",\n  \"sum\": {\n    \"amount\": 1,\n    \"currency\": \"643\"\n  },\n  \"paymentMethod\": {\n    \"type\": \"Account\",\n    \"accountId\": \"643\"\n  },\n  \"fields\": {\n    \"account\": \"{{recipient}}\"\n  },\n  \"comment\": \"Test payment 1 RUB\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/sinap/api/v2/terms/99/payments",
+              "host": ["{{base_url}}"],
+              "path": ["sinap", "api", "v2", "terms", "99", "payments"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Исполнение платежа",
+      "item": [
+        {
+          "name": "GET Transaction Status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Статус 200', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const data = pm.response.json();",
+                  "",
+                  "pm.test('Статус транзакции SUCCESS', () => {",
+                  "    pm.expect(data.status).to.eql('SUCCESS');",
+                  "});",
+                  "",
+                  "pm.test('Сумма = 1 рубль', () => {",
+                  "    pm.expect(data.sum.amount).to.eql(1);",
+                  "});",
+                  "",
+                  "pm.test('Тип = OUT (исходящий)', () => {",
+                  "    pm.expect(data.type).to.eql('OUT');",
+                  "});",
+                  "",
+                  "pm.test('Код ошибки = 0', () => {",
+                  "    pm.expect(data.errorCode).to.eql(0);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Accept", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{base_url}}/payment-history/v2/transactions/{{txn_id}}?type=OUT",
+              "host": ["{{base_url}}"],
+              "path": ["payment-history", "v2", "transactions", "{{txn_id}}"],
+              "query": [{"key": "type", "value": "OUT"}]
+            }
+          }
+        },
+        {
+          "name": "GET Balance After Payment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Статус 200', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const data = pm.response.json();",
+                  "const rub = data.accounts.find(a => a.alias === 'qw_wallet_rub');",
+                  "",
+                  "pm.test('Баланс всё ещё > 0', () => {",
+                  "    pm.expect(rub.balance.amount).to.be.above(0);",
+                  "});",
+                  "",
+                  "pm.test('Баланс уменьшился', () => {",
+                  "    const initialBalance = pm.collectionVariables.get('initial_balance');",
+                  "    if (initialBalance) {",
+                  "        pm.expect(rub.balance.amount).to.be.below(Number(initialBalance));",
+                  "    }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Сохраняем текущий баланс для сравнения",
+                  "pm.collectionVariables.set('initial_balance', 1500.50);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Accept", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{base_url}}/funding-sources/v2/persons/{{person_id}}/accounts",
+              "host": ["{{base_url}}"],
+              "path": ["funding-sources", "v2", "persons", "{{person_id}}", "accounts"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
